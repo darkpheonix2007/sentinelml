@@ -2,6 +2,8 @@
 
 A local **drift monitoring and risk signaling** prototype for the UCI credit-default benchmark. Train a CPU model, ingest batches, inspect distribution changes, add delayed labels, and compare a candidate against explicit promotion rules.
 
+**Scope:** shared drift scoring, evaluated on two datasets. The credit benchmark uses the application `Monitor`; the separate ACSIncome runner reuses scoring/configuration pieces but does not use the same end-to-end monitor, storage, or API path.
+
 **Research prototype, not a lending service or a failure-prediction model.** Drift does not prove model degradation. Input-only alerts are risk signals; suitable delayed labels are needed to assess observed performance.
 
 ## Main finding: a codebook change looked like drift
