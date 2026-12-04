@@ -102,10 +102,52 @@ def empirical_pvalue(score, null_scores):
     return float((1 + np.count_nonzero(values >= score)) / (len(values) + 1))
 
 
+def adjusted_pvalues(pvalues, method):
+    """Adjusted feature p-values for the configured batch-wise correction."""
+    ordered = sorted(pvalues, key=pvalues.get)
+    count = len(ordered)
+    if method == "bonferroni":
+        return {name: min(1.0, pvalues[name] * count) for name in ordered}
+    factor = sum(1 / rank for rank in range(1, count + 1)) if method == "by" else 1.0
+    adjusted = {}
+    running = 1.0
+    for rank in range(count, 0, -1):
+        name = ordered[rank - 1]
+        running = min(running, pvalues[name] * count * factor / rank)
+        adjusted[name] = running
+    return adjusted
+
+
 def strong_single_batch_override(pvalues, rejected, null_draws, minimum_features=3):
     """Escalate only when several corrected features reach the empirical p floor."""
     floor = 1 / (null_draws + 1)
     return sum(name in rejected and p <= floor + 1e-12 for name, p in pvalues.items()) >= minimum_features
+
+
+def score_and_advance(reference, frame, null_scores, cfg, previous=None,
+                      features=FEATURES, categorical=CATEGORICAL, methods=("bh",),
+                      details=False, enabled=True):
+    """Shared batch scoring and method-specific consecutive-feature state."""
+    scores = feature_scores(reference, frame, details=details, features=features,
+                            categorical=categorical)
+    pvalues = {name: empirical_pvalue(row["score"], null_scores[name])
+               for name, row in scores.items()}
+    previous = previous or {}
+    results = {}
+    for method in methods:
+        correction = "bh" if method == "bh_override" else method
+        rejected = corrected_rejections(pvalues, cfg["feature_fdr"], correction) if enabled else set()
+        old = previous.get(method, {})
+        streaks = {name: old.get(name, 0) + 1 for name in rejected}
+        override = bool(enabled and method == "bh_override" and strong_single_batch_override(
+            pvalues, rejected, len(next(iter(null_scores.values()))),
+            cfg.get("strong_override_min_features", 3)))
+        results[method] = {"rejected": rejected, "streaks": streaks,
+                           "adjusted_pvalues": adjusted_pvalues(pvalues, correction),
+                           "flag": bool(rejected), "override": override,
+                           "actionable": override or any(
+                               count >= cfg["persistence_batches"] for count in streaks.values())}
+    return scores, pvalues, results
 
 
 def inspect_batch(bundle, frame, previous_streaks=None):
@@ -114,17 +156,17 @@ def inspect_batch(bundle, frame, previous_streaks=None):
     reference = bundle["reference"]
     size = min(bundle["thresholds"], key=lambda n: abs(int(n) - len(frame)))
     sufficient = len(frame) >= cfg["minimum_batch_size"]
-    scores = feature_scores(reference, frame)
     alerts = []
     null_scores = bundle.get("null_scores", {}).get(size)
     if null_scores is None:
         raise ValueError("Model lacks calibrated null scores. Retrain or recalibrate it before monitoring.")
-    pvalues = {name: empirical_pvalue(row["score"], null_scores[name]) for name, row in scores.items()}
-    rejected = corrected_rejections(pvalues, cfg["feature_fdr"], "bh") if sufficient else set()
+    scores, pvalues, decisions = score_and_advance(
+        reference, frame, null_scores, cfg, {"bh": previous_streaks or {}},
+        methods=("bh",), details=True, enabled=sufficient)
+    rejected = decisions["bh"]["rejected"]
     override = bool(cfg.get("strong_override_enabled", False) and sufficient and strong_single_batch_override(
         pvalues, rejected, len(next(iter(null_scores.values()))), cfg.get("strong_override_min_features", 3)))
-    previous_streaks = previous_streaks or {}
-    streaks = {name: previous_streaks.get(name, 0) + 1 for name in rejected}
+    streaks = decisions["bh"]["streaks"]
     for name, row in scores.items():
         row["threshold"] = bundle["thresholds"][size][name]
         row["raw_exceedance"] = bool(sufficient and row["score"] > row["threshold"])
