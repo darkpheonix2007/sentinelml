@@ -1,0 +1,4 @@
+{
+  "credit": {"first_flagged": ["AGE"], "first_severity": "warning", "second_flagged": ["AGE"], "second_severity": "critical"},
+  "acs": {"batches": 4, "bh_flags": 4, "bh_actionable": 3, "bonferroni_actionable": 3, "by_actionable": 3, "degradation_screens": 4, "degraded": 0}
+}
