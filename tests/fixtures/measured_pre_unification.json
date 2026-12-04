@@ -1,0 +1,11 @@
+{
+  "credit_small_sweep": {
+    "settings": {"episodes": 5, "stable_batches": 20, "size": 250, "null_draws": 500},
+    "stable": {"bh": [1, 0], "bonferroni": [0, 0], "by": [0, 0], "bh_override": [1, 0]}
+  },
+  "acs_small_stream": {
+    "settings": {"density": 0.02, "batch_size": 250, "max_batches": 5, "calibration_draws": 500, "years": [2015]},
+    "CA-2014-heldout": {"batches": 2, "degradation_screens": 2, "bh": [1, 0], "bonferroni": [1, 0], "by": [1, 0]},
+    "CA-2015": {"batches": 5, "degradation_screens": 5, "bh": [0, 0], "bonferroni": [0, 0], "by": [0, 0]}
+  }
+}
