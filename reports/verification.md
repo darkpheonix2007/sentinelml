@@ -2,6 +2,12 @@
 
 Development run: 2026-10-30; alert-rule update: 2026-11-03. Environment: Windows, Python 3.11.9, CPU only.
 
+## `unify-monitor` fresh-clone check (2026-12-10)
+
+Cloned commit `53c174f` from the local `unify-monitor` branch into a separate temporary directory, with no raw data, model artifacts or existing virtual environment. Followed the README's Windows setup: Python 3.11 virtual environment, `pip install -e ".[dev]"`, `pytest -q` (**39 passed**, one Starlette/httpx deprecation warning), checksum-verified UCI download, `sentinelml.cli train`, and `sentinelml.cli demo` (five batches). The selected credit model was Random Forest, with validation F1 **0.534**.
+
+Started Streamlit from that clone on localhost and opened it in a browser. The overview rendered the loaded model version, five monitored batches, ten stored alerts, one batch awaiting complete labels, and validation F1 0.534. This verifies fresh-clone setup and an overview render, not every dashboard interaction. Streamlit logged `use_container_width` deprecation warnings; they did not block the render. The server was stopped after the check. Branch CI, merge and final ZIP remain separate pending checkpoints.
+
 ## Fresh-clone check (2026-11-04)
 
 Cloned the public `main` branch into a separate temporary directory and followed the README setup on Windows with Python 3.11.9. `pip install -e ".[dev]"` succeeded; the unmodified clone passed **34 tests** with one Starlette/httpx deprecation warning. The first UCI download was interrupted mid-response and left no cached partial ZIP; retrying produced the recorded SHA-256. This exposed a transient-network usability gap, so the follow-up code adds three bounded retries for connection failures and a regression test. Checksum mismatch still fails rather than accepting a different archive.
