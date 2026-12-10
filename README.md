@@ -2,7 +2,7 @@
 
 A local **drift monitoring and risk signaling** prototype for the UCI credit-default benchmark. Train a CPU model, ingest batches, inspect distribution changes, add delayed labels, and compare a candidate against explicit promotion rules.
 
-**Scope:** shared drift scoring, evaluated on two datasets. The credit benchmark uses the application `Monitor`; the separate ACSIncome runner reuses scoring/configuration pieces but does not use the same end-to-end monitor, storage, or API path.
+**Branch scope (`unify-monitor`):** credit ingestion and the offline ACSIncome runner both use `Monitor.ingest` for calibrated feature scoring and persistence, with dataset schemas in `configs/credit_schema.yaml` and `configs/acs_schema.yaml`. This does **not** unify their storage or API: credit uses SQLite, delayed-label updates and the application API; ACS remains an in-memory validation runner that writes CSV/JSON. Credit-specific quality checks and the two projects' actionable-alert definitions also remain different. This branch is not yet merged or released.
 
 **Research prototype, not a lending service or a failure-prediction model.** Drift does not prove model degradation. Input-only alerts are risk signals; suitable delayed labels are needed to assess observed performance.
 
@@ -16,7 +16,7 @@ In the ACSIncome-derived validation, the 2014-trained monitor alerted on 77 of 7
 | California 2021 | 76/77 | 76/77 | 0.703 / 0.702 |
 | Texas 2018 | 53/54 | 53/54 | 0.714 / 0.708 |
 
-The eight-feature comparison was **post-hoc**, prompted by the 2018 result; it is not an untouched confirmation test. Only 14 disjoint 2014 California batches were available for the ACS stable-stream check at the sampled density, so this project cannot claim a reliable live false-alert rate. The credit-card shifts are synthetic and reuse rows. See [the ACS validation](reports/acs_validation.md) and [the corrected credit sweep](reports/shift_sweep_5000.md) for methods, measured results, and limitations. No GPU is required.
+The eight-feature comparison was **post-hoc**, prompted by the 2018 result; it is not an untouched confirmation test. The original 500-row, 20%-density ACS study had only 14 disjoint stable batches. A **separate** full-density check at a 250-row batch size had 147 disjoint stable batches, 18 BH flags and 2 actionable BH alerts. Do not pool these different operating points or treat either as a live false-alert guarantee. The credit-card shifts are synthetic and reuse rows. See [the ACS validation](reports/acs_validation.md), [the 250-row stable check](reports/acs_stable_rate_250.md) and [the corrected credit sweep](reports/shift_sweep_5000.md). No GPU is required.
 
 ## What works
 
@@ -33,6 +33,7 @@ The eight-feature comparison was **post-hoc**, prompted by the 2018 result; it i
 - Candidate retraining, paired bootstrap comparison and explicit manual promotion
 - FastAPI endpoints and Streamlit dashboard with six pages
 - Automated tests, GitHub Actions workflow and Docker configuration
+- A shared `Monitor.ingest` scoring/persistence path for credit and offline ACS streams on the unmerged `unify-monitor` branch; storage and API paths remain separate
 
 The optional ACS validation uses XGBoost on CPU; it does not replace the credit benchmark's selected model. SHAP, MLflow, Evidently, authentication, cloud hosting and a demo video remain optional extensions. The original roadmap is preserved in [docs/ORIGINAL_PLAN.md](docs/ORIGINAL_PLAN.md); it is not a list of implemented commands.
 
@@ -157,6 +158,8 @@ This is an **ACSIncome-derived nine-feature common-schema task**, not the stock 
 
 The [Census switched occupation coding in 2018](https://www.census.gov/topics/employment/industry-occupation/about/occupation.html). The default nine-feature run deliberately exposes this break as a monitoring failure mode. To measure sensitivity, rerun with `--exclude-occupation`; this uses an eight-feature task and retrains/recalibrates from 2014, writing separate outputs under `artifacts/acs_validation_no_occupation/`. Compare it with the nine-feature run before interpreting 2018–2021 alerts as population change.
 
+For the separate full-density, 250-row stable-stream check, run `python -m sentinelml.acs_stable_rate` after downloading 2014 California and installing the ACS extras. It produces 147 disjoint held-out batches under the frozen partition and writes ignored results to `artifacts/acs_stable_rate_250/`. Its counts cannot substitute for the 500-row study.
+
 UCI archive SHA-256:
 
 ```text
@@ -219,7 +222,9 @@ Failed or stale comparisons cannot be promoted. Training another baseline never 
 python -m pytest -q
 ```
 
-Tests use synthetic data and require no UCI download. They cover validation, drift, multiple-testing correction, persistence, minimum-positive checks, missing/unknown values, constant features, disjoint splits, delayed labels, conflicts, API behavior, candidate gates and dashboard interactions.
+Tests use synthetic data and require no UCI download. They cover validation, drift, multiple-testing correction, persistence, minimum-positive checks, missing/unknown values, constant features, disjoint splits, delayed labels, conflicts, API behavior, candidate gates and dashboard interactions. The branch also has fixed-seed pre-refactor count fixtures and a proof test that both configured schemas use `Monitor.ingest` with persistence carried across batches.
+
+**Unmerged branch verification:** 39 local tests passed with one Starlette/httpx deprecation warning. Small isolated credit and ACS reruns matched their pinned flag/actionable/degradation-screen counts exactly. `sentinelml:unify-monitor` built in Docker, returned HTTP 200 from Streamlit's health endpoint, and loaded the saved model through `Monitor`. This does **not** verify every dashboard screen or a production workload. A fresh-clone run and GitHub Actions run for this branch are still pending; do not cite the older green `main` run as branch CI evidence.
 
 Dependencies are declared in `pyproject.toml`. The original `requirements.txt` is a historical Day 1 Windows snapshot and does not contain the completed app dependencies. Use `pip install -e ".[dev]"`. Runtime versions and actual test results are recorded in `reports/verification.md`.
 
@@ -247,10 +252,12 @@ src/sentinelml/service.py    Shared batch/label logic
 src/sentinelml/experiments.py Studies and candidate gates
 src/sentinelml/cli.py        Terminal commands
 configs/monitoring.yaml      Seeds, thresholds and gates
+configs/*_schema.yaml        Credit and ACS feature/type settings
 tests/                      Automated tests
 notebooks/                  Original learning notebook
 reports/                    Measured results
 docs/ORIGINAL_PLAN.md        Original roadmap
+docs/MONITOR_PATHS.md        Pre-refactor path differences and decisions
 ```
 
 Set `SENTINELML_ROOT` to override the root containing configs/data, or `SENTINELML_ARTIFACTS` to isolate models/database/results. Set variables before launching Python.
