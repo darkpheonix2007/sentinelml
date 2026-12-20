@@ -50,7 +50,7 @@ Start the credit API with `python -m uvicorn app.api:app --host 127.0.0.1 --port
 
 Credit and ACS share `Monitor.ingest` for calibrated feature scoring and persistence, but not storage or API. Credit uses SQLite with delayed labels; ACS supplies offline labels and writes per-stream reports. Credit has extra quality warnings and an aggregate drift flag, so the two settings do not have identical alert semantics. Feature schemas live in `configs/`.
 
-To read the code, start at the [API](app/api.py) or [dashboard](app/dashboard.py), then follow [Monitor.ingest](src/sentinelml/service.py) into [drift scoring](src/sentinelml/monitoring.py) and [storage](src/sentinelml/storage.py). The separate [ACS runner](src/sentinelml/acs_validation.py) calls the same monitor without the credit API or SQLite store.
+To read the credit path, start at the [API](app/api.py) or [dashboard](app/dashboard.py), then follow [Monitor.ingest](src/sentinelml/service.py) through `inspect_batch` and `score_and_advance` in [monitoring.py](src/sentinelml/monitoring.py), and finally to [SQLite storage](src/sentinelml/storage.py). The [ACS runner](src/sentinelml/acs_validation.py) calls `Monitor.ingest` in stream mode, which uses `score_and_advance` directly; it does not use credit-specific `inspect_batch` or SQLite.
 
 ## Limitations
 
