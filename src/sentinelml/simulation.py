@@ -1,7 +1,9 @@
 """Synthetic stress scenarios, not claims of realistic temporal credit drift."""
 import numpy as np
 
-from sentinelml.settings import FEATURES, TARGET
+from sentinelml.settings import FEATURES, TARGET, load_schema
+
+SCHEMA = load_schema("credit")
 
 SCENARIOS = ["stable", "age_shift", "repayment_shift", "fractional_repayment_shift", "missingness", "label_shift"]
 
@@ -20,7 +22,7 @@ def simulate(pool, scenario="stable", size=500, strength=1.0, seed=42):
     if scenario == "age_shift":
         x["AGE"] = (x.AGE + 10 * strength).clip(18, 120)
     elif scenario == "repayment_shift":
-        for col in ["PAY_0", "PAY_2", "PAY_3"]:
+        for col in SCHEMA["shift_features"]:
             x[col] = (x[col] + round(2 * strength)).clip(-2, 9)
     elif scenario == "fractional_repayment_shift":
         if strength > 1:
@@ -28,11 +30,11 @@ def simulate(pool, scenario="stable", size=500, strength=1.0, seed=42):
         # PAY status is integer-valued. A shared Bernoulli mask gives an expected
         # increment of +strength per feature without inventing invalid decimals.
         mask = rng.random(size) < strength
-        for col in ["PAY_0", "PAY_2", "PAY_3"]:
+        for col in SCHEMA["shift_features"]:
             x.loc[mask, col] = (x.loc[mask, col] + 1).clip(-2, 9)
     elif scenario == "missingness":
         rows = rng.choice(size, int(size * min(.3 * strength, 1)), replace=False)
-        x.iloc[rows, x.columns.get_indexer(["PAY_0", "LIMIT_BAL"])] = np.nan
+        x.iloc[rows, x.columns.get_indexer(SCHEMA["missingness_features"])] = np.nan
     elif scenario == "label_shift":
         # Synthetic label corruption demonstrates a blind spot: X does not change.
         flip = rng.random(size) < min(.3 * strength, 1)

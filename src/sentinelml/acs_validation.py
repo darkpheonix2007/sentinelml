@@ -21,12 +21,14 @@ from sentinelml.modeling import metrics
 from sentinelml.monitoring import (calibrate_size, corrected_rejections,
                                    empirical_pvalue, feature_scores, strong_single_batch_override)
 from sentinelml.performance import degradation_evidence
-from sentinelml.settings import ROOT, ARTIFACTS, config, save_json
+from sentinelml.service import Monitor
+from sentinelml.settings import ROOT, ARTIFACTS, config, load_schema, save_json
 
 
-FEATURES = ["AGEP", "COW", "SCHL", "MAR", "OCCP", "POBP", "WKHP", "SEX", "RAC1P"]
-CATEGORICAL = ["COW", "SCHL", "MAR", "OCCP", "POBP", "SEX", "RAC1P"]
-TARGET = "income_over_50000"
+_ACS_SCHEMA = load_schema("acs")
+FEATURES = _ACS_SCHEMA["features"]
+CATEGORICAL = _ACS_SCHEMA["categorical"]
+TARGET = _ACS_SCHEMA["target"]
 METHODS = ["bh", "bonferroni", "by", "bh_override"]
 
 
@@ -98,28 +100,22 @@ def evaluate_stream(x, y, model, reference, null, baseline, batch_size, max_batc
     rng = np.random.default_rng(seed)
     order = rng.permutation(len(x))
     batches = min(len(order) // batch_size, max_batches)
-    streaks = {method: {} for method in METHODS}
+    monitor = Monitor.from_stream(model, reference, null, cfg, features, categorical,
+                                  METHODS, baseline)
     rows = []
     for index in range(batches):
         take = order[index * batch_size:(index + 1) * batch_size]
         current_x, current_y = x.iloc[take], y.iloc[take]
-        scores = feature_scores(reference, current_x, details=False,
-                                features=features, categorical=categorical)
-        pvalues = {name: empirical_pvalue(row["score"], null[name]) for name, row in scores.items()}
-        rejected = {method: corrected_rejections(pvalues, cfg["feature_fdr"], method)
-                    for method in ["bh", "bonferroni", "by"]}
-        rejected["bh_override"] = rejected["bh"]
-        override = strong_single_batch_override(pvalues, rejected["bh"],
-            len(next(iter(null.values()))), cfg.get("strong_override_min_features", 3))
+        result = monitor.ingest(current_x, labels=current_y)
+        decisions = result["methods"]
+        override = decisions["bh_override"]["override"]
         row = {"batch": index + 1, "rows": len(take), "positive_labels": int(current_y.sum()),
                "strong_override": override}
         for method in METHODS:
-            streaks[method] = {name: streaks[method].get(name, 0) + 1 for name in rejected[method]}
-            row[f"{method}_flag"] = bool(rejected[method])
-            row[f"{method}_alert"] = (any(count >= cfg["persistence_batches"] for count in streaks[method].values())
-                                      or (method == "bh_override" and override))
-        probability = model.predict_proba(current_x)[:, 1]
-        measured = metrics(current_y, probability)
+            row[f"{method}_flag"] = decisions[method]["flag"]
+            row[f"{method}_alert"] = decisions[method]["actionable"]
+        probability = result["probability"]
+        measured = result["performance"]
         evidence = degradation_evidence(current_y.to_numpy(), probability, baseline,
                                         cfg["minimum_positive_labels"], 200, seed + index)
         row.update({"accuracy": float(accuracy_score(current_y, probability >= .5)),
@@ -151,7 +147,7 @@ def run(train_state="CA", years=(2015, 2016, 2017, 2018), compare_state=None,
         calibration_draws=1000, download=False, exclude_occupation=False):
     if not 0 < density <= 1 or batch_size < 100 or max_batches < 1 or calibration_draws < 500:
         raise ValueError("Invalid density, batch size, batch limit or calibration count")
-    features = [name for name in FEATURES if not (exclude_occupation and name == "OCCP")]
+    features = [name for name in FEATURES if not (exclude_occupation and name == _ACS_SCHEMA["occupation_feature"])]
     categorical = [name for name in CATEGORICAL if name in features]
     train_x, train_y, provenance = load_acs_year(2014, train_state, density, download, features)
     parts = partition_train_year(train_x, train_y)
@@ -207,7 +203,7 @@ def main():
     parser.add_argument("--calibration-draws", type=int, default=1000)
     parser.add_argument("--download", action="store_true")
     parser.add_argument("--exclude-occupation", action="store_true",
-                        help="Sensitivity run: remove OCCP in all years to avoid the 2018 codebook break")
+                        help="Sensitivity run: remove the configured occupation feature in all years")
     args = parser.parse_args()
     summary = run(args.train_state, args.years, args.compare_state, args.compare_year,
                   args.density, args.batch_size, args.max_batches, args.calibration_draws,

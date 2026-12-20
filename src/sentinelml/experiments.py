@@ -13,7 +13,7 @@ from sentinelml.modeling import load_bundle, metrics, pipeline
 from sentinelml.monitoring import (inspect_batch, feature_scores, empirical_pvalue,
                                    corrected_rejections, calibrate_size, strong_single_batch_override)
 from sentinelml.performance import degradation_evidence
-from sentinelml.settings import ARTIFACTS, FEATURES, TARGET, config, save_json
+from sentinelml.settings import ARTIFACTS, FEATURES, TARGET, config, load_schema, save_json
 from sentinelml.simulation import simulate
 
 
@@ -165,7 +165,7 @@ def benchmark_shift_sweep(repetitions=100, size=500, stable_batches=500, null_dr
                "q": cfg["feature_fdr"], "persistence_batches": cfg["persistence_batches"],
                "strong_override_min_features": cfg.get("strong_override_min_features", 3),
                "stable_override_count": stable_override_count,
-               "shift_definition": "Each PAY_0/PAY_2/PAY_3 row gets a shared +1 integer increment with probability strength, clipped at 9; expected pre-clipping increment equals strength.",
+               "shift_definition": "Each " + "/".join(load_schema("credit")["shift_features"]) + " row gets a shared +1 integer increment with probability strength, clipped at 9; expected pre-clipping increment equals strength.",
                "stable": {method: {"flag_count": stable_flags[method], "flag_rate": stable_flags[method] / stable_batches,
                                     "actionable_count": stable_counts[method],
                                     "actionable_rate": stable_counts[method] / stable_batches,

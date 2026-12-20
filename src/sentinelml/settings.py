@@ -7,9 +7,18 @@ import yaml
 
 ROOT = Path(os.getenv("SENTINELML_ROOT", Path(__file__).resolve().parents[2]))
 ARTIFACTS = Path(os.getenv("SENTINELML_ARTIFACTS", ROOT / "artifacts"))
-TARGET = "default payment next month"
-CATEGORICAL = ["SEX", "EDUCATION", "MARRIAGE"]
-FEATURES = ["LIMIT_BAL", *CATEGORICAL, "AGE", "PAY_0", "PAY_2", "PAY_3", "PAY_4", "PAY_5", "PAY_6"] + [f"BILL_AMT{i}" for i in range(1, 7)] + [f"PAY_AMT{i}" for i in range(1, 7)]
+def load_schema(name):
+    with (ROOT / f"configs/{name}_schema.yaml").open(encoding="utf-8") as handle:
+        schema = yaml.safe_load(handle)
+    if not schema["features"] or not set(schema["categorical"]) <= set(schema["features"]):
+        raise ValueError(f"Invalid {name} monitor schema")
+    return schema
+
+
+_CREDIT_SCHEMA = load_schema("credit")
+TARGET = _CREDIT_SCHEMA["target"]
+CATEGORICAL = _CREDIT_SCHEMA["categorical"]
+FEATURES = _CREDIT_SCHEMA["features"]
 NUMERIC = [c for c in FEATURES if c not in CATEGORICAL]
 
 

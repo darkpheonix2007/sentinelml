@@ -1,7 +1,9 @@
 import numpy as np
 import pandas as pd
 
-from sentinelml.settings import FEATURES
+from sentinelml.settings import FEATURES, load_schema
+
+SCHEMA = load_schema("credit")
 
 
 def validate(frame):
@@ -27,9 +29,9 @@ def quality(frame):
     invalid = {}
     for column, allowed in {"SEX": [1, 2], "EDUCATION": [1, 2, 3, 4], "MARRIAGE": [1, 2, 3]}.items():
         invalid[column] = float((frame[column].notna() & ~frame[column].isin(allowed)).mean())
-    for column in ["PAY_0", "PAY_2", "PAY_3", "PAY_4", "PAY_5", "PAY_6"]:
+    for column in SCHEMA["status_features"]:
         invalid[column] = float((frame[column].notna() & ~frame[column].isin(range(-2, 10))).mean())
-    for column in ["LIMIT_BAL", *[f"PAY_AMT{i}" for i in range(1, 7)]]:
+    for column in SCHEMA["nonnegative_features"]:
         invalid[column] = float((frame[column] < 0).mean())
     invalid["AGE"] = float(((frame.AGE < 18) | (frame.AGE > 120)).mean())
     return {"missing": frame.isna().mean().to_dict(), "invalid": invalid,

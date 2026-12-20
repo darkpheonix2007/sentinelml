@@ -1,0 +1,5 @@
+target: income_over_50000
+features: [AGEP, COW, SCHL, MAR, OCCP, POBP, WKHP, SEX, RAC1P]
+categorical: [COW, SCHL, MAR, OCCP, POBP, SEX, RAC1P]
+shift_features: []
+occupation_feature: OCCP
