@@ -33,6 +33,7 @@ Thumbs.db
 # Reproducible local runtime outputs
 artifacts/
 mlruns/
+graphify-out/
 *.egg-info/
 build/
 dist/
