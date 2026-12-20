@@ -8,7 +8,7 @@ The finding: a 2014-trained ACSIncome monitor alerted on **77/78** California 20
 
 ![SentinelML dashboard overview](reports/dashboard.png)
 
-With Python 3.11 and `pip install -e ".[dev]"`, run:
+With Python 3.11 or 3.12 and `pip install -e ".[dev]"`, run:
 
 ```powershell
 python -m sentinelml.data.download
@@ -44,11 +44,13 @@ The 250-row ACS check is a different operating point from the 500-row study. The
 
 Install `pip install -e ".[acs]"` to run the offline Census benchmark. Its files are large and are ignored by Git. For a small check after downloading 2014 and 2015 California data, use `python -m sentinelml.acs_validation --download --years 2015 --density 0.2 --max-batches 8 --calibration-draws 500`. The 250-row stable check is `python -m sentinelml.acs_stable_rate` after the full 2014 California file is available.
 
-Start the credit API with `python -m uvicorn app.api:app --host 127.0.0.1 --port 8000`, then open `http://127.0.0.1:8000/docs`. Run tests with `python -m pytest -q`. To containerize the dashboard, run `docker build -t sentinelml .` and mount your locally trained `artifacts/` into `/app/artifacts` when starting the image. The source ZIP excludes datasets, model binaries and local databases.
+Start the credit API with `python -m uvicorn app.api:app --host 127.0.0.1 --port 8000`, then open `http://127.0.0.1:8000/docs`. Run tests with `python -m pytest -q`. To containerize the dashboard, run `docker build -t sentinelml .` and mount your locally trained `artifacts/` into `/app/artifacts` when starting the image.
 
 ## Design boundaries
 
-Credit and ACS share `Monitor.ingest` for calibrated feature scoring and persistence, but not storage or API. Credit uses SQLite with delayed labels; ACS supplies offline labels and writes per-stream reports. Credit has extra quality warnings and an aggregate drift flag, so the two settings do not have identical alert semantics. Feature schemas live in `configs/`. The pre-refactor paths and design decisions were recorded during development but are not part of this compact release documentation.
+Credit and ACS share `Monitor.ingest` for calibrated feature scoring and persistence, but not storage or API. Credit uses SQLite with delayed labels; ACS supplies offline labels and writes per-stream reports. Credit has extra quality warnings and an aggregate drift flag, so the two settings do not have identical alert semantics. Feature schemas live in `configs/`.
+
+To read the code, start at the [API](app/api.py) or [dashboard](app/dashboard.py), then follow [Monitor.ingest](src/sentinelml/service.py) into [drift scoring](src/sentinelml/monitoring.py) and [storage](src/sentinelml/storage.py). The separate [ACS runner](src/sentinelml/acs_validation.py) calls the same monitor without the credit API or SQLite store.
 
 ## Limitations
 
